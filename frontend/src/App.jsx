@@ -1,7 +1,6 @@
 // frontend/src/App.jsx
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { authService } from './services/authService';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 
 // Public Pages
 import LandingPage from './pages/LandingPage';
@@ -10,7 +9,7 @@ import Register from './pages/Auth/Register';
 import ForgotPassword from './pages/Auth/ForgotPassword';
 import About from './pages/About';
 import Contact from './pages/Contact';
-
+import NotFound from './pages/PageNotFound';
 
 // Layouts
 import MainLayout from './layouts/MainLayout';
@@ -31,47 +30,46 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
+          {/* Catch-all route for 404s */}
+          <Route path="*" element={<NotFound />} />
         </Route>
 
-        {/* Auth Routes with Navbar Layout */}
+        {/* Auth & Protected Routes with Navbar Layout */}
         <Route element={<NavbarLayout />}>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgotpassword" element={<ForgotPassword />} />
-        </Route>
 
-        {/* Protected Admin Routes */}
-        <Route element={<NavbarLayout />}>
-        <Route 
-          path="/admin/*" 
-          element={
-            <ProtectedRoute requiredRole="admin">
-              <AdminDashboard />
-            </ProtectedRoute>
-          } 
-        />
+          {/* Protected Admin Routes */}
+          <Route
+            path="/admin/*"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Protected Customer Routes */}
-        <Route 
-          path="/customer/*" 
-          element={
-            <ProtectedRoute requiredRole="customer">
-              <CustomerDashboard />
-            </ProtectedRoute>
-          } 
-        />
+          {/* Protected Customer Routes */}
+          <Route
+            path="/customer/*"
+            element={
+              <ProtectedRoute requiredRole="customer">
+                <CustomerDashboard />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route 
-            path="/rider" 
+          {/* Protected Rider Routes */}
+          <Route
+            path="/rider/*"
             element={
               <ProtectedRoute requiredRole="driver">
                 <RiderDashboard />
               </ProtectedRoute>
-            } 
+            }
           />
-</Route>
-        {/* Catch all - redirect to landing */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Routes>
     </Router>
   );

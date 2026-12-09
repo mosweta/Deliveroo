@@ -1,2 +1,4 @@
-node_modules
 repomix-output.xml
+node_modules
+.env
+.venv/
