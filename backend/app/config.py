@@ -1,3 +1,4 @@
+# backend/app/config.py
 """
 Centralized application configuration.
 
@@ -10,6 +11,7 @@ import os
 from datetime import timedelta
 
 from dotenv import load_dotenv
+import redis
 
 load_dotenv()
 
@@ -35,7 +37,17 @@ class Config:
     MAIL_DEFAULT_SENDER = os.getenv("EMAIL")
 
     # --- CORS ---
-    CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+    # Split and clean the origins
+    cors_origins = os.getenv(
+        "CORS_ORIGINS", 
+        "http://localhost:5173,http://localhost:3000,https://deliveroo-beta.vercel.app"
+    )
+    CORS_ORIGINS = [o.strip() for o in cors_origins.split(",") if o.strip()]
+    
+    # Redis Configuration
+    REDIS_URL = os.getenv("REDIS_URL","rediss://default:gQAAAAAAAcWJAAIgcDI3ZjliMTc2YTdjNTE0NzdiYWY3NDczNTcwY2Y5ZmNhZA@gentle-jaguar-116105.upstash.io:6379")
+    REDIS_LOCATION_EXPIRY = 60  # Location cache expiry in seconds
+    REDIS_SESSION_EXPIRY = 3600  # Session expiry in seconds
 
     # --- M-Pesa STK Push ---
     MPESA_CONSUMER_KEY = os.getenv("MPESA_CONSUMER_KEY", "")
@@ -46,18 +58,35 @@ class Config:
     MPESA_PASSKEY = os.getenv("MPESA_PASSKEY", "")
 
 
+
+    
 class DevelopmentConfig(Config):
     DEBUG = True
+    # Allow all origins in development
+    CORS_ORIGINS = ["http://localhost:5173"]
+    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    
 
 
 class ProductionConfig(Config):
     DEBUG = False
+    # In production, restrict to specific origins
+    CORS_ORIGINS = [
+        "https://deliveroo-beta.vercel.app",
+        "https://deliveroo.vercel.app",  # Add your production domain if different
+        "http://localhost:5173",  # For local testing against production
+        "http://localhost:3000"
+    ]
+    
+    # Ensure your production redis matches your target environment
+    REDIS_URL = os.getenv("REDIS_URL", Config.REDIS_URL)
 
 
 class TestingConfig(Config):
     TESTING = True
     # Tests never touch the real Supabase database — isolated in-memory sqlite instead.
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    CORS_ORIGINS = ["*"]
 
 
 config_map = {
