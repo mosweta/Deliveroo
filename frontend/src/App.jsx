@@ -10,6 +10,7 @@ import MainLayout from './layouts/MainLayout';
 import NavbarLayout from './layouts/NavbarLayout';
 import About from './pages/About';
 import Contact from './pages/Contact';
+import NotFound from './pages/PageNotFound';
 
 function App() {
 
@@ -25,6 +26,8 @@ function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
+        {/* Catch-all route for 404s */}
+        <Route path="*" element={<NotFound />} />
 
         </Route>
 <Route element={<NavbarLayout />}>
