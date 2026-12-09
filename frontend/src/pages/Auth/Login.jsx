@@ -26,8 +26,8 @@ const Login = () => {
     },
     {
       id: '2',
-      name: 'Jane Muthoni',
-      email: 'janemuthoni@gmail.com',
+      name: 'Faith Nanyu',
+      email: 'faithnanyu@gmail.com',
       password: 'customer123',
       role: 'customer',
       phone: '+254 723 456 789',
