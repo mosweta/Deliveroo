@@ -12,11 +12,30 @@ class Parcel(db.Model):
 
     __table_args__ = (
         db.Index('ix_parcels_user_created', 'user_id', db.desc('created_at')),
+        # CHANGED: rider dashboard — WHERE rider_id=? AND status NOT IN (...)
+        # ORDER BY created_at DESC. Composite covers filter + sort.
+        db.Index('ix_parcels_rider_status_created', 'rider_id', 'status', db.desc('created_at')),
+        # CHANGED: admin status counts (active deliveries, delivered today,
+        # pending, cancelled). Single-column on status; the planner uses it
+        # for the WHERE once the table grows past the seq-scan threshold.
+        db.Index('ix_parcels_status', 'status'),
+        # CHANGED: functional index for `date(updated_at) = current_date` in
+        # get_admin_stats. Without this, Postgres can't use an index on
+        # updated_at because the column is wrapped in a function.
+        # If you later rewrite that query to a plain range (updated_at >=
+        # today_start), replace this with db.Index(..., 'status', 'updated_at')
+        # instead — a normal index is cheaper than a functional one.
+        db.Index('ix_parcels_updated_at_date', db.text('date(updated_at)')),
     )
 
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=False)
-    rider_id = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=True)
+    rider_id = db.Column(
+        db.String(36), 
+        db.ForeignKey('drivers.user_id', ondelete='SET NULL'), 
+        nullable=True,
+        index=True
+    )
     pickup_location_id = db.Column(db.String(36), db.ForeignKey("locations.id"), nullable=False)
     destination_id = db.Column(db.String(36), db.ForeignKey("locations.id"), nullable=False)
 
@@ -56,7 +75,9 @@ class Parcel(db.Model):
 
     # Relationships
     user = db.relationship('User', foreign_keys=[user_id], back_populates='parcels')
-    rider = db.relationship('User', foreign_keys=[rider_id], back_populates='assigned_parcels')
+    
+    # CHANGED: Points to the Driver model relationship
+    rider = db.relationship('Driver', foreign_keys=[rider_id], back_populates='assigned_parcels')
     pickup_location = db.relationship(
         "Location",
         foreign_keys=[pickup_location_id],
