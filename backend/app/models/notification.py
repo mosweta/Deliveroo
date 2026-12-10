@@ -20,6 +20,10 @@ class Notification(db.Model):
     user = db.relationship('User', back_populates='notifications', lazy=True)
     parcel = db.relationship('Parcel', back_populates='notifications', lazy=True)
 
+    __table_args__ = (
+        db.Index('ix_notifications_user_read', 'user_id', 'is_read'),
+    )
+
     def to_dict(self):
         return {
             "id": self.id,

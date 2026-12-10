@@ -7,6 +7,10 @@ from app.models.location import Location
 from app.models.parcel_status_history import ParcelStatusHistory
 from app.schemas.parcel_schema import ParcelCreateSchema, ParcelResponseSchema
 
+from sqlalchemy.orm import selectinload
+
+
+
 parcel_create_schema = ParcelCreateSchema()
 parcel_response_schema = ParcelResponseSchema()
 
@@ -91,7 +95,18 @@ def create_parcel(user_id, data):
 
 
 def get_user_parcels(user_id, page=1, per_page=10):
-    query = Parcel.query.filter_by(user_id=user_id)
+    query = (
+        Parcel.query
+        .options(
+            selectinload(Parcel.pickup_location),
+            selectinload(Parcel.destination),
+            selectinload(Parcel.user),
+            selectinload(Parcel.rider),
+            selectinload(Parcel.payments),
+        )
+        .filter_by(user_id=user_id)
+        .order_by(Parcel.created_at.desc())
+    )
     paginated = query.paginate(page=page, per_page=per_page, error_out=False)
     return paginated.items, None
 

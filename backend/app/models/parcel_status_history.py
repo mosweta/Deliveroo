@@ -16,7 +16,13 @@ class ParcelStatusHistory(db.Model):
     # --- FIX: Add proper relationship with back_populates ---
     parcel = db.relationship('Parcel', back_populates='status_history', lazy=True)
     updated_by_user = db.relationship('User', back_populates='status_updates', lazy=True)
-    # --- END FIX ---
+    
+    __table_args__ = (
+        db.Index(
+            'ix_parcel_status_history_parcel_created',
+            'parcel_id', db.desc('created_at'),
+        ),
+    )
 
     def to_dict(self):
         return {
