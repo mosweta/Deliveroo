@@ -17,8 +17,15 @@ load_dotenv()
 
 
 class Config:
-    APP_NAME = os.getenv("APP_NAME", "SendIT API")
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-fallback-do-not-use-in-prod")
+    
+    APP_NAME = os.getenv("APP_NAME")
+    SECRET_KEY = os.getenv("SECRET_KEY")
+    SQLALCHEMY_ENGINE_OPTIONS = {
+    "pool_pre_ping": True,
+    "pool_size": 5,
+    "max_overflow": 10,
+    "pool_recycle": 300,  # Recycle connections every 5 min to avoid timeouts
+}
 
     # --- Database ---
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
@@ -26,11 +33,11 @@ class Config:
 
     # --- Auth (Flask-JWT-Extended) ---
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", SECRET_KEY)
-    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30)))
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES")))
 
     # --- Email (Flask-Mail) ---
     MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
-    MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
+    MAIL_PORT = int(os.getenv("MAIL_PORT"))
     MAIL_USE_TLS = os.getenv("MAIL_USE_TLS", "True") == "True"
     MAIL_USERNAME = os.getenv("EMAIL")
     MAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
@@ -39,13 +46,12 @@ class Config:
     # --- CORS ---
     # Split and clean the origins
     cors_origins = os.getenv(
-        "CORS_ORIGINS", 
-        "http://localhost:5173,http://localhost:3000,https://deliveroo-beta.vercel.app"
+        "CORS_ORIGINS"
     )
     CORS_ORIGINS = [o.strip() for o in cors_origins.split(",") if o.strip()]
     
     # Redis Configuration
-    REDIS_URL = os.getenv("REDIS_URL","rediss://default:gQAAAAAAAcWJAAIgcDI3ZjliMTc2YTdjNTE0NzdiYWY3NDczNTcwY2Y5ZmNhZA@gentle-jaguar-116105.upstash.io:6379")
+    REDIS_URL = os.getenv("REDIS_URL")
     REDIS_LOCATION_EXPIRY = 60  # Location cache expiry in seconds
     REDIS_SESSION_EXPIRY = 3600  # Session expiry in seconds
 
@@ -54,7 +60,7 @@ class Config:
     MPESA_CONSUMER_SECRET = os.getenv("MPESA_CONSUMER_SECRET", "")
     MPESA_SHORTCODE = os.getenv("MPESA_SHORTCODE", "")
     MPESA_CALLBACK_URL = os.getenv("MPESA_CALLBACK_URL", "")
-    MPESA_ENVIRONMENT = os.getenv("MPESA_ENVIRONMENT", "sandbox")  # sandbox or production
+    MPESA_ENVIRONMENT = os.getenv("MPESA_ENVIRONMENT")  # sandbox or production
     MPESA_PASSKEY = os.getenv("MPESA_PASSKEY", "")
 
 
@@ -64,7 +70,7 @@ class DevelopmentConfig(Config):
     DEBUG = True
     # Allow all origins in development
     CORS_ORIGINS = ["http://localhost:5173"]
-    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    REDIS_URL = os.getenv("REDIS_URL")
     
 
 

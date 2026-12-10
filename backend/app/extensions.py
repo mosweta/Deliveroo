@@ -24,6 +24,8 @@ from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from flasgger import Swagger
 from flask_socketio import SocketIO
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 swagger = Swagger()
 
 db = SQLAlchemy()
@@ -34,3 +36,4 @@ bcrypt = Bcrypt()
 mail = Mail()
 cors = CORS()
 socketio = SocketIO(cors_allowed_origins="*", async_mode='eventlet')
+limiter = Limiter(key_func=get_remote_address, storage_uri="memory://")

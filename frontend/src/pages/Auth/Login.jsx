@@ -1,96 +1,115 @@
 // frontend/src/pages/Auth/Login.jsx
-import React, { useState } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { Truck, Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle } from 'lucide-react';
-import { authService } from '../../services/authService';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { Truck, Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck } from 'lucide-react';
+import { loginUser, verifyMfa } from '../../redux/slices/authSlice';
 
 const Login = () => {
   const navigate = useNavigate();
-  const location = useLocation();
+  const dispatch = useDispatch();
+  const { isAuthenticated, user, loading, error, mfaPending, mfaToken } = useSelector((s) => s.auth);
 
-  // State
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [formData, setFormData] = useState({ email: '', password: '' });
+  const [otp, setOtp] = useState('');
+  const [localError, setLocalError] = useState('');
 
-  // Shows a banner if we arrived here right after registering
-  const justRegistered = new URLSearchParams(location.search).get('registered') === 'true';
+  useEffect(() => {
+    if (isAuthenticated && user && !mfaPending) {
+      if (user.role === 'admin') navigate('/admin');
+      else if (user.role === 'driver') navigate('/rider');
+      else navigate('/customer');
+    }
+  }, [isAuthenticated, user, mfaPending, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
-
-    // Validate form
-    if (!formData.email || !formData.password) {
-      setError('Please fill in all fields');
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const response = await authService.login(formData.email, formData.password);
-      
-      if (response.success) {
-        // Store user data and token
-        localStorage.setItem('token', response.access_token);
-        localStorage.setItem('user', JSON.stringify(response.user));
-
-        // Navigate based on role
-        if (response.user.role === 'admin') {
-          navigate('/admin');
-        } else if (response.user.role === 'driver') {
-          navigate('/rider');
-        } else {
-          navigate('/customer');
-        }
-      } else {
-        setError(response.message || 'Login failed. Please try again.');
-      }
-    } catch (err) {
-      console.error('Login error:', err);
-      setError(err.response?.data?.message || 'Invalid email or password. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    setLocalError('');
+    await dispatch(loginUser({ email: formData.email, password: formData.password }));
   };
 
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    if (!otp || otp.length !== 6) {
+      setLocalError("Enter the 6-digit code");
+      return;
+    }
+    setLocalError('');
+    await dispatch(verifyMfa({ otp, mfaToken }));
+  };
+
+  // ---------- OTP step ----------
+  if (mfaPending) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8">
+          <div className="text-center mb-8">
+            <ShieldCheck className="h-12 w-12 text-blue-600 mx-auto mb-3" />
+            <h1 className="text-2xl font-bold text-slate-900">Two-Factor Authentication</h1>
+            <p className="text-slate-600 text-sm mt-1">
+              We sent a 6-digit code to <b>{formData.email}</b>
+            </p>
+          </div>
+
+          {(error || localError) && (
+            <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg flex items-center gap-2">
+              <AlertCircle className="h-4 w-4" /> {localError || error}
+            </div>
+          )}
+
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <input
+              type="text"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              maxLength={6}
+              className="w-full text-center text-2xl tracking-widest border border-slate-300 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="000000"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium disabled:opacity-50"
+            >
+              {loading ? 'Verifying...' : 'Verify Code'}
+            </button>
+          </form>
+
+          <p className="text-center text-xs text-slate-500 mt-4">
+            Didn't receive the code? Check your spam folder or{' '}
+            <button onClick={() => window.location.reload()} className="text-blue-600 underline">
+              log in again
+            </button>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- Password step ----------
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8">
-        {/* Logo and Header */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4 flex-col items-center">
             <Truck className="h-12 w-12 text-blue-600" />
-            <p className="text-xl font-bold text-blue-600">Deliveroo</p>
+            <p className="text-xl font-bold">Deliveroo</p>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Welcome Back</h1>
-          <p className="text-slate-600 text-sm">Access your logistics and delivery hub</p>
+          <h1 className="text-2xl font-bold text-slate-900">Welcome back</h1>
+          <p className="text-slate-600 text-sm mt-1">Log in to manage your deliveries</p>
         </div>
 
-        {/* Success Message - Just Registered */}
-        {justRegistered && (
-          <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg flex items-start gap-2">
-            <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-green-700">Account created successfully! Please sign in.</p>
+        {(error || localError) && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg flex items-center gap-2">
+            <AlertCircle className="h-4 w-4" /> {localError || error}
           </div>
         )}
 
-        {/* Error Message */}
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-            <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
-
-        {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Email Address
-            </label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
               <input
@@ -98,77 +117,63 @@ const Login = () => {
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Enter your email"
+                placeholder="you@example.com"
                 required
-                disabled={loading}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Password
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-slate-700">Password</label>
+              <Link to="/forgot-password" className="text-xs text-blue-600 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
               <input
-                type={showPassword ? 'text' : 'password'}
+                type={showPassword ? "text" : "password"}
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className="w-full pl-10 pr-12 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full pl-10 pr-10 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="••••••••"
                 required
-                disabled={loading}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                disabled={loading}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input 
-                type="checkbox" 
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500" 
-              />
-              <span className="text-slate-600">Remember me</span>
-            </label>
-            <Link to="/forgotpassword" className="text-blue-600 hover:underline">
-              Forgot password?
-            </Link>
-          </div>
-
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50"
           >
-            {loading ? (
-              <>
-                <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                Signing In...
-              </>
-            ) : (
-              'Sign In'
-            )}
+            {loading ? 'Logging in...' : 'Log In'}
           </button>
         </form>
 
-        {/* Sign Up Link */}
+        <details className="mt-6 border border-slate-200 rounded-lg p-3 bg-slate-50 text-sm">
+          <summary className="cursor-pointer font-medium text-slate-700 select-none">Demo Accounts</summary>
+          <div className="mt-2 space-y-1 text-slate-600 text-xs">
+            <div><b>Customer:</b> faithnanyu@gmail.com / customer123</div>
+            <div><b>Admin:</b> jamesmwangi@deliveroo.com / admin123</div>
+            <div><b>Rider:</b> sergekimutai@gmail.com / driver123</div>
+            <p className="mt-2 text-amber-600">
+              Note: demo accounts have MFA disabled. New accounts require email activation + MFA.
+            </p>
+          </div>
+        </details>
+
         <p className="text-center text-sm text-slate-600 mt-6">
           Don't have an account?{' '}
-          <Link to="/register" className="text-blue-600 hover:underline font-medium">
-            Sign up
-          </Link>
+          <Link to="/register" className="text-blue-600 hover:underline font-medium">Sign up</Link>
         </p>
       </div>
     </div>

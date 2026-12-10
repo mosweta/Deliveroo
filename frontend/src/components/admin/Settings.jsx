@@ -1,11 +1,12 @@
 // frontend/src/components/admin/Settings.jsx
 import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux'; // CHANGED: Redux instead of authService
 import { Settings as SettingsIcon, Bell, Lock, User, Palette, Globe, Save, RefreshCw } from 'lucide-react';
-import { authService } from '../../services/authService';
 
 const Settings = () => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // CHANGED: Read the user from Redux. No async fetch, no loading spinner.
+  const { user } = useSelector((s) => s.auth);
+
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({
     notifications: true,
@@ -21,19 +22,18 @@ const Settings = () => {
     phone_number: ''
   });
 
+  // CHANGED: Populate the profile form whenever the Redux user changes.
+  // This replaces the old useEffect that read authService.getCurrentUser().
   useEffect(() => {
-    const currentUser = authService.getCurrentUser();
-    if (currentUser) {
-      setUser(currentUser);
+    if (user) {
       setProfile({
-        first_name: currentUser.first_name || '',
-        last_name: currentUser.last_name || '',
-        email: currentUser.email || '',
-        phone_number: currentUser.phone_number || ''
+        first_name: user.first_name || '',
+        last_name: user.last_name || '',
+        email: user.email || '',
+        phone_number: user.phone_number || ''
       });
     }
-    setLoading(false);
-  }, []);
+  }, [user]);
 
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
@@ -61,17 +61,6 @@ const Settings = () => {
       setSaving(false);
     }, 1000);
   };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-slate-600">Loading settings...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div>

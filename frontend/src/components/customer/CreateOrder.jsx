@@ -1,5 +1,6 @@
 // frontend/src/components/customer/CreateOrder.jsx
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 import {
   MapPin, Package, Weight, User, Phone, Mail, AlertCircle,
@@ -8,7 +9,6 @@ import {
 } from 'lucide-react';
 import { GoogleMap, Marker, DirectionsRenderer } from '@react-google-maps/api';
 import { customerService } from '../../services/customerService';
-import { authService } from '../../services/authService';
 import AddressAutocomplete from '../common/AddressAutocomplete';
 
 const mapContainerStyle = { width: '100%', height: '280px', borderRadius: '8px' };
@@ -46,7 +46,7 @@ const getEmptyForm = (user = null) => ({
 });
 
 const CreateOrder = () => {
-  const [user, setUser] = useState(null);
+  const { user: currentUser } = useSelector((s) => s.auth);
   const [loading, setLoading] = useState(false);
   const [calculating, setCalculating] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -63,7 +63,7 @@ const CreateOrder = () => {
   const [paying, setPaying] = useState(false);
   const [paymentReceipt, setPaymentReceipt] = useState(null);
 
-  const [formData, setFormData] = useState(getEmptyForm());
+const [formData, setFormData] = useState(() => getEmptyForm(currentUser));
 
   const formDataRef = useRef(formData);
   useEffect(() => {
@@ -102,10 +102,8 @@ const CreateOrder = () => {
   }, []);
 
   // ---- Prefill sender + restore draft ----
+  // ---- Prefill sender + restore draft ----
   useEffect(() => {
-    const currentUser = authService.getCurrentUser();
-    setUser(currentUser);
-
     const savedDraft = localStorage.getItem(DRAFT_KEY);
     if (savedDraft) {
       try {
@@ -126,7 +124,7 @@ const CreateOrder = () => {
     } else {
       setFormData(getEmptyForm(currentUser));
     }
-  }, []);
+  }, [currentUser]);
 
   // ---- Auto-save draft ----
   useEffect(() => {
@@ -423,7 +421,7 @@ const CreateOrder = () => {
   }, [lastSubmission, submitOrder]);
 
   const handleCreateAnother = useCallback(() => {
-    setFormData(getEmptyForm(user));
+    setFormData(getEmptyForm(currentUser));
     setPriceBreakdown({
       base_fare: 500, weight_charge: 0, distance_charge: 0,
       fragile_charge: 0, total: 500,
@@ -438,7 +436,7 @@ const CreateOrder = () => {
     setPaying(false);
     setPaymentReceipt(null);
     clearDraft();
-  }, [user, clearDraft]);
+  }, [currentUser, clearDraft]);
 
   const handleClearDraft = useCallback(() => {
     if (!window.confirm('Clear all form data and start fresh?')) return;

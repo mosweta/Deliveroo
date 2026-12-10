@@ -1,27 +1,28 @@
 // frontend/src/routes/ProtectedRoute.jsx
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { authService } from '../services/authService';
+import { useSelector } from 'react-redux';
 
 const ProtectedRoute = ({ children, requiredRole }) => {
-  const isAuthenticated = authService.isAuthenticated();
-  const user = authService.getCurrentUser();
+  // CHANGED: Read from Redux. No authService, no localStorage.
+  const { user, isAuthenticated, loading } = useSelector((s) => s.auth);
 
-  // Check if user is authenticated
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  // Check if role matches (if required)
   if (requiredRole && user?.role !== requiredRole) {
-    // Redirect to appropriate dashboard based on role
-    if (user?.role === 'admin') {
-      return <Navigate to="/admin" replace />;
-    } else if (user?.role === 'customer') {
-      return <Navigate to="/customer" replace />;
-    }else if (user?.role === 'driver') {
-      return <Navigate to="/rider" replace />;
-    } return <Navigate to="/login" replace />;
+    if (user?.role === 'admin') return <Navigate to="/admin" replace />;
+    if (user?.role === 'driver') return <Navigate to="/rider" replace />;
+    return <Navigate to="/customer" replace />;
   }
 
   return children;

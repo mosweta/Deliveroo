@@ -17,14 +17,10 @@ class User(db.Model):
     phone_number = db.Column(db.String(20), nullable=False)
     role = db.Column(db.String(20), default='customer')
     
-    # Driver-specific fields
-    vehicle = db.Column(db.String(100), nullable=True)
-    plate = db.Column(db.String(20), nullable=True)
-    status = db.Column(db.String(20), default='Offline')
-    deliveries = db.Column(db.Integer, default=0)
-    rating = db.Column(db.Float, nullable=True)
+    # CHANGED: new columns for activation and MFA
+    is_active = db.Column(db.Boolean, default=False, nullable=False)
+    mfa_enabled = db.Column(db.Boolean, default=True, nullable=False)
     
-    # Location fields
     current_latitude = db.Column(db.Float, nullable=True)
     current_longitude = db.Column(db.Float, nullable=True)
     last_location_update = db.Column(db.DateTime, nullable=True)
@@ -32,13 +28,27 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    # --- FIX: Use consistent back_populates for all relationships ---
     parcels = db.relationship('Parcel', foreign_keys='Parcel.user_id', back_populates='user', lazy=True)
-    assigned_parcels = db.relationship('Parcel', foreign_keys='Parcel.rider_id', back_populates='rider', lazy=True)
     notifications = db.relationship('Notification', back_populates='user', lazy=True)
     status_updates = db.relationship('ParcelStatusHistory', back_populates='updated_by_user', lazy=True)
     payments = db.relationship('Payment', back_populates='user', lazy=True)
-    # --- END FIX ---
+    
+        # CHANGED: specify which FK to use (there are two FKs from drivers to users)
+    driver_profile = db.relationship(
+        "Driver",
+        foreign_keys="[Driver.user_id]",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    
+    # If you want easy access to "drivers I've reviewed as admin", add this too:
+    reviewed_drivers = db.relationship(
+        "Driver",
+        foreign_keys="[Driver.kyc_reviewed_by]",
+        back_populates="reviewer",
+        lazy=True,
+    )
     
     def set_password(self, password):
         if not password:
@@ -54,8 +64,12 @@ class User(db.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}"
     
+    @property
+    def is_driver(self):
+        return self.role == 'driver' and self.driver_profile is not None
+    
     def to_dict(self):
-        return {
+        data = {
             'id': self.id,
             'first_name': self.first_name,
             'last_name': self.last_name,
@@ -63,13 +77,13 @@ class User(db.Model):
             'phone_number': self.phone_number,
             'role': self.role,
             'full_name': self.full_name,
-            'vehicle': self.vehicle,
-            'plate': self.plate,
-            'status': self.status,
-            'deliveries': self.deliveries,
-            'rating': self.rating,
+            'is_active': self.is_active,
+            'mfa_enabled': self.mfa_enabled,
             'current_latitude': self.current_latitude,
             'current_longitude': self.current_longitude,
             'last_location_update': self.last_location_update.isoformat() if self.last_location_update else None,
-            'created_at': self.created_at.isoformat() if self.created_at else None
+            'created_at': self.created_at.isoformat() if self.created_at else None,
         }
+        if self.role == 'driver' and self.driver_profile:
+            data['driver_profile'] = self.driver_profile.to_dict()
+        return data
