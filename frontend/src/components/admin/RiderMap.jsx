@@ -1,26 +1,23 @@
 // frontend/src/components/admin/RiderMap.jsx
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { GoogleMap, Marker, InfoWindow, useLoadScript } from '@react-google-maps/api';
+import { useSelector } from 'react-redux'; // CHANGED: Replaced authService with Redux
 import { socketService } from '../../services/socketService';
-import { authService } from '../../services/authService';
-import { Truck, Package, MapPin, RefreshCw, Navigation, Users, AlertCircle, Wifi, WifiOff } from 'lucide-react';
+import { Truck, Package, MapPin, RefreshCw, Users, AlertCircle, Wifi, WifiOff } from 'lucide-react';
 
 // Libraries for Google Maps
 const LIBRARIES = ['geometry'];
 
-// Map container style
 const mapContainerStyle = {
   width: '100%',
   height: '500px'
 };
 
-// Default center (Nairobi, Kenya)
 const defaultCenter = {
   lat: -1.2921,
   lng: 36.8219
 };
 
-// Map options
 const mapOptions = {
   zoomControl: true,
   streetViewControl: false,
@@ -36,7 +33,6 @@ const mapOptions = {
   ]
 };
 
-// Status colors
 const statusColors = {
   online: '#10B981',
   delivering: '#2563EB',
@@ -44,7 +40,6 @@ const statusColors = {
   offline: '#94A3B8'
 };
 
-// Status labels
 const statusLabels = {
   online: '🟢 Online',
   delivering: '🔵 Delivering',
@@ -52,10 +47,8 @@ const statusLabels = {
   offline: '⚪ Offline'
 };
 
-// Create custom marker icon
 const createMarkerIcon = (status, isActive = true) => {
   const color = statusColors[status] || statusColors.online;
-  
   return {
     path: 'M12 0C7.58 0 4 3.58 4 8c0 5.25 8 14 8 14s8-8.75 8-14c0-4.42-3.58-8-8-8z',
     fillColor: color,
@@ -67,7 +60,6 @@ const createMarkerIcon = (status, isActive = true) => {
   };
 };
 
-// Status badge component
 const StatusBadge = ({ status }) => {
   const colors = {
     online: 'bg-green-100 text-green-700 border-green-200',
@@ -75,7 +67,6 @@ const StatusBadge = ({ status }) => {
     on_break: 'bg-amber-100 text-amber-700 border-amber-200',
     offline: 'bg-gray-100 text-gray-700 border-gray-200'
   };
-  
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${colors[status] || colors.offline}`}>
       {statusLabels[status] || status}
@@ -83,10 +74,8 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-// Rider card component for the list
 const RiderCard = ({ rider, isSelected, onClick }) => {
   const isActive = rider.status === 'online' || rider.status === 'delivering';
-  
   return (
     <div
       onClick={onClick}
@@ -137,7 +126,6 @@ const RiderCard = ({ rider, isSelected, onClick }) => {
 };
 
 const RiderMap = () => {
-  // State
   const [riders, setRiders] = useState([]);
   const [selectedRider, setSelectedRider] = useState(null);
   const [map, setMap] = useState(null);
@@ -148,8 +136,10 @@ const RiderMap = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [zoomToRider, setZoomToRider] = useState(null);
   const [connectionAttempts, setConnectionAttempts] = useState(0);
+
+  // CHANGED: current user from Redux (available if you want to filter by fleet later)
+  const { user } = useSelector((s) => s.auth);
   
-  // Refs
   const animationFrameRef = useRef(null);
   const connectionCheckRef = useRef(null);
   const refreshTimeoutRef = useRef(null);
@@ -157,13 +147,11 @@ const RiderMap = () => {
   const mountedRef = useRef(true);
   const loadRetryCount = useRef(0);
 
-  // Google Maps loading
   const { isLoaded, loadError } = useLoadScript({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
     libraries: LIBRARIES
   });
 
-  // Load riders function with retry
   const loadRiders = useCallback(() => {
     if (!mountedRef.current) return;
     
@@ -184,60 +172,39 @@ const RiderMap = () => {
       setError('Failed to load riders. Please try again.');
     }
     
-    // Retry after 1 second as backup
-    if (refreshTimeoutRef.current) {
-      clearTimeout(refreshTimeoutRef.current);
-    }
+    if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current);
     refreshTimeoutRef.current = setTimeout(() => {
       if (mountedRef.current && socketService.isConnected()) {
         console.log('📍 Retry loading riders...');
         socketService.getAllRiders();
-        setTimeout(() => {
-          if (mountedRef.current) {
-            setRefreshing(false);
-          }
-        }, 1000);
+        setTimeout(() => { if (mountedRef.current) setRefreshing(false); }, 1000);
       } else if (mountedRef.current) {
         setRefreshing(false);
       }
     }, 1000);
   }, []);
 
-  // Handle rider location update
   const handleRiderUpdate = useCallback((data) => {
     if (!mountedRef.current) return;
-    
-    console.log('📍 Rider update received:', data);
     setLastUpdate(new Date());
-    
     setRiders(prev => {
       const existingIndex = prev.findIndex(r => r.rider_id === data.rider_id);
-      
       if (existingIndex >= 0) {
         const updated = [...prev];
-        updated[existingIndex] = { 
-          ...updated[existingIndex], 
-          ...data, 
-          _lastUpdate: Date.now()
-        };
+        updated[existingIndex] = { ...updated[existingIndex], ...data, _lastUpdate: Date.now() };
         return updated;
       }
-      
       return [...prev, { ...data, _lastUpdate: Date.now() }];
     });
   }, []);
 
-  // Handle all riders response
   const handleAllRiders = useCallback((data) => {
     if (!mountedRef.current) return;
-    
-    console.log('📍 All riders received:', data);
     setLastUpdate(new Date());
     setRefreshing(false);
     setError(null);
     setLoading(false);
     loadRetryCount.current = 0;
-    
     if (Array.isArray(data) && data.length > 0) {
       setRiders(data.map(r => ({ ...r, _lastUpdate: Date.now() })));
     } else {
@@ -245,31 +212,21 @@ const RiderMap = () => {
     }
   }, []);
 
-  // Handle rider offline
   const handleRiderOffline = useCallback((data) => {
     if (!mountedRef.current) return;
-    
-    console.log('📍 Rider offline:', data);
     setRiders(prev => prev.filter(r => r.rider_id !== data.rider_id));
   }, []);
 
-  // Handle connection status changes
   const checkConnection = useCallback(() => {
     if (!mountedRef.current) return;
-    
     const connected = socketService.isConnected();
     setIsConnected(connected);
     
     if (connected && loading) {
-      // If we just connected and still loading, load riders
       loadRiders();
     } else if (!connected && connectionAttempts < 3) {
-      // Try to reconnect if disconnected
       setConnectionAttempts(prev => prev + 1);
-      console.log(`📍 Connection attempt ${connectionAttempts + 1}...`);
       socketService.connect();
-      
-      // If still not connected after 3 attempts, show error
       if (connectionAttempts >= 2) {
         setError('Failed to connect to server. Please refresh the page.');
         setLoading(false);
@@ -277,36 +234,28 @@ const RiderMap = () => {
     }
   }, [loading, connectionAttempts, loadRiders]);
 
-  // Initialize socket and event listeners
   useEffect(() => {
     mountedRef.current = true;
-    
     if (!isLoaded || socketInitialized.current) return;
     
     socketInitialized.current = true;
     setLoading(true);
 
-    // Connect socket with user info
-    const user = authService.getCurrentUser();
+    // CHANGED: Removed `authService.getCurrentUser()`. The socket
+    // connection reads the token/user directly from localStorage internally.
     socketService.connect();
 
-    // Register event listeners
     socketService.on('rider_location_update', handleRiderUpdate);
     socketService.on('all_rider_locations', handleAllRiders);
     socketService.on('rider_offline', handleRiderOffline);
 
-    // Initial connection check
     checkConnection();
-
-    // Check connection status periodically
     connectionCheckRef.current = setInterval(checkConnection, 3000);
 
-    // Load riders after connection
     const initialLoad = () => {
       if (socketService.isConnected()) {
         loadRiders();
       } else {
-        // Wait for connection
         let attempts = 0;
         const waitInterval = setInterval(() => {
           attempts++;
@@ -319,52 +268,35 @@ const RiderMap = () => {
             setLoading(false);
           }
         }, 1000);
-        
         return () => clearInterval(waitInterval);
       }
     };
-    
     initialLoad();
 
-    // Cleanup
     return () => {
       mountedRef.current = false;
       socketService.off('rider_location_update');
       socketService.off('all_rider_locations');
       socketService.off('rider_offline');
-      if (connectionCheckRef.current) {
-        clearInterval(connectionCheckRef.current);
-      }
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-      }
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
+      if (connectionCheckRef.current) clearInterval(connectionCheckRef.current);
+      if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current);
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
       socketInitialized.current = false;
     };
   }, [isLoaded, loadRiders, handleRiderUpdate, handleAllRiders, handleRiderOffline, checkConnection, connectionAttempts]);
 
-  // Handle zoom to rider
   useEffect(() => {
     if (zoomToRider && map && mountedRef.current) {
-      map.panTo({ 
-        lat: parseFloat(zoomToRider.latitude), 
-        lng: parseFloat(zoomToRider.longitude) 
-      });
+      map.panTo({ lat: parseFloat(zoomToRider.latitude), lng: parseFloat(zoomToRider.longitude) });
       map.setZoom(15);
       setZoomToRider(null);
     }
   }, [zoomToRider, map]);
 
-  // Manual refresh
   const handleManualRefresh = useCallback(() => {
     if (refreshing || !mountedRef.current) return;
-    
     setRefreshing(true);
     setError(null);
-    
-    // Try to connect if not connected
     if (!socketService.isConnected()) {
       socketService.connect();
       setTimeout(() => {
@@ -380,34 +312,23 @@ const RiderMap = () => {
     }
   }, [refreshing, loadRiders]);
 
-  // Get active riders count
-  const activeCount = useMemo(() => {
-    return riders.filter(r => r.status === 'online' || r.status === 'delivering').length;
-  }, [riders]);
+  const activeCount = useMemo(
+    () => riders.filter(r => r.status === 'online' || r.status === 'delivering').length,
+    [riders]
+  );
+  
+  const deliveringCount = useMemo(
+    () => riders.filter(r => r.status === 'delivering').length,
+    [riders]
+  );
 
-  // Get delivering riders count
-  const deliveringCount = useMemo(() => {
-    return riders.filter(r => r.status === 'delivering').length;
-  }, [riders]);
-
-  // Handle map load
   const onMapLoad = useCallback((mapInstance) => {
-    if (mountedRef.current) {
-      setMap(mapInstance);
-    }
+    if (mountedRef.current) setMap(mapInstance);
   }, []);
 
-  // Handle marker click
-  const handleMarkerClick = useCallback((rider) => {
-    setSelectedRider(rider);
-  }, []);
+  const handleMarkerClick = useCallback((rider) => setSelectedRider(rider), []);
+  const handleInfoClose = useCallback(() => setSelectedRider(null), []);
 
-  // Handle info window close
-  const handleInfoClose = useCallback(() => {
-    setSelectedRider(null);
-  }, []);
-
-  // Render loading state
   if (loadError) {
     return (
       <div className="flex items-center justify-center h-96 bg-red-50 rounded-xl border border-red-200">
@@ -415,12 +336,7 @@ const RiderMap = () => {
           <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-3" />
           <p className="text-red-600 font-semibold">Error loading map</p>
           <p className="text-sm text-red-500 mt-1">{loadError.message}</p>
-          <button 
-            onClick={() => window.location.reload()}
-            className="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm transition-colors"
-          >
-            Retry
-          </button>
+          <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm transition-colors">Retry</button>
         </div>
       </div>
     );
@@ -446,23 +362,15 @@ const RiderMap = () => {
             <Truck className="h-5 w-5 text-blue-600" />
             <h3 className="font-semibold text-slate-900">Live Rider Tracking</h3>
             
-            {/* Connection Status */}
             <div className="flex items-center gap-1.5">
               {isConnected ? (
-                <>
-                  <Wifi className="h-4 w-4 text-green-500" />
-                  <span className="text-xs text-green-600 font-medium">Live</span>
-                </>
+                <><Wifi className="h-4 w-4 text-green-500" /><span className="text-xs text-green-600 font-medium">Live</span></>
               ) : (
-                <>
-                  <WifiOff className="h-4 w-4 text-red-500" />
-                  <span className="text-xs text-red-600 font-medium">Disconnected</span>
-                </>
+                <><WifiOff className="h-4 w-4 text-red-500" /><span className="text-xs text-red-600 font-medium">Disconnected</span></>
               )}
             </div>
           </div>
           
-          {/* Stats */}
           <div className="flex items-center gap-4 text-xs">
             <span className="flex items-center gap-1.5 text-green-600">
               <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
@@ -472,17 +380,10 @@ const RiderMap = () => {
               <span className="inline-block w-2 h-2 bg-blue-500 rounded-full" />
               {deliveringCount} Delivering
             </span>
-            <span className="text-slate-500">
-              Total: {riders.length}
-            </span>
-            {lastUpdate && (
-              <span className="text-slate-400 text-[10px]">
-                Updated: {lastUpdate.toLocaleTimeString()}
-              </span>
-            )}
+            <span className="text-slate-500">Total: {riders.length}</span>
+            {lastUpdate && <span className="text-slate-400 text-[10px]">Updated: {lastUpdate.toLocaleTimeString()}</span>}
           </div>
           
-          {/* Refresh Button */}
           <button
             onClick={handleManualRefresh}
             disabled={refreshing}
@@ -506,10 +407,7 @@ const RiderMap = () => {
           {riders.map((rider) => {
             const lat = parseFloat(rider.latitude);
             const lng = parseFloat(rider.longitude);
-            
-            if (isNaN(lat) || isNaN(lng)) {
-              return null;
-            }
+            if (isNaN(lat) || isNaN(lng)) return null;
             
             const status = rider.status || 'offline';
             const isActive = status === 'delivering' || status === 'online';
@@ -520,12 +418,7 @@ const RiderMap = () => {
                 key={rider.rider_id}
                 position={{ lat, lng }}
                 icon={markerIcon}
-                label={{
-                  text: '🚚',
-                  color: '#FFFFFF',
-                  fontSize: '14px',
-                  fontWeight: 'bold'
-                }}
+                label={{ text: '🚚', color: '#FFFFFF', fontSize: '14px', fontWeight: 'bold' }}
                 onClick={() => handleMarkerClick(rider)}
               />
             );
@@ -533,10 +426,7 @@ const RiderMap = () => {
 
           {selectedRider && (
             <InfoWindow
-              position={{ 
-                lat: parseFloat(selectedRider.latitude), 
-                lng: parseFloat(selectedRider.longitude) 
-              }}
+              position={{ lat: parseFloat(selectedRider.latitude), lng: parseFloat(selectedRider.longitude) }}
               onCloseClick={handleInfoClose}
             >
               <div className="p-2 min-w-[220px] max-w-[280px]">
@@ -548,26 +438,19 @@ const RiderMap = () => {
                   <div className="flex items-center gap-2">
                     <StatusBadge status={selectedRider.status || 'offline'} />
                   </div>
-                  
                   {selectedRider.current_parcel && (
                     <div className="flex items-center gap-2 text-slate-600">
                       <Package className="h-3.5 w-3.5 flex-shrink-0" />
                       <span className="font-mono text-xs">{selectedRider.current_parcel}</span>
-                      {selectedRider.parcel_status && (
-                        <span className="text-xs text-slate-400">
-                          ({selectedRider.parcel_status})
-                        </span>
-                      )}
+                      {selectedRider.parcel_status && <span className="text-xs text-slate-400">({selectedRider.parcel_status})</span>}
                     </div>
                   )}
-                  
                   {selectedRider.destination?.address && (
                     <div className="flex items-start gap-2 text-slate-600">
                       <MapPin className="h-3.5 w-3.5 text-red-500 flex-shrink-0 mt-0.5" />
                       <span className="text-xs">{selectedRider.destination.address}</span>
                     </div>
                   )}
-                  
                   <div className="text-xs text-slate-400 mt-1.5 pt-1.5 border-t border-slate-100">
                     📍 {parseFloat(selectedRider.latitude).toFixed(6)}, {parseFloat(selectedRider.longitude).toFixed(6)}
                   </div>
@@ -601,12 +484,7 @@ const RiderMap = () => {
             <div className="text-center max-w-sm p-4">
               <AlertCircle className="h-10 w-10 text-red-500 mx-auto mb-2" />
               <p className="text-sm text-red-600">{error}</p>
-              <button
-                onClick={handleManualRefresh}
-                className="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm transition-colors"
-              >
-                Retry
-              </button>
+              <button onClick={handleManualRefresh} className="mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm transition-colors">Retry</button>
             </div>
           </div>
         )}
@@ -620,11 +498,7 @@ const RiderMap = () => {
               <Users className="h-4 w-4" />
               Riders ({riders.length})
             </span>
-            {riders.length > 0 && (
-              <span className="text-xs text-slate-400">
-                Click a rider to focus on map
-              </span>
-            )}
+            {riders.length > 0 && <span className="text-xs text-slate-400">Click a rider to focus on map</span>}
           </div>
           
           <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">

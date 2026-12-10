@@ -3,6 +3,9 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy.orm import joinedload, selectinload
 
+import json
+from sqlalchemy import case, func
+
 from app.extensions import db
 from app.models.parcel import Parcel
 from app.models.parcel_status_history import ParcelStatusHistory
@@ -154,46 +157,60 @@ def _parcel_eager_options():
 @customer_bp.route("/dashboard", methods=["GET"])
 @jwt_required()
 def get_customer_dashboard():
-    """Get customer dashboard data.
-
-    The response deliberately omits a full order list. Recent orders are
-    capped at 10 and the client should use GET /customer/orders for the
-    paginated list. Shipping every order the customer ever placed was
-    both a payload problem and an N+1 trap (each serialization touched
-    locations, users, rider, and payments).
-    """
+    """Get customer dashboard data (cached in Redis for 60s)."""
     user_id = get_jwt_identity()
 
     try:
         recent_limit = request.args.get("recent_limit", 10, type=int)
         recent_limit = max(1, min(recent_limit, 20))
 
-        # ---- Stats via aggregates, not by scanning a fully loaded list ----
-        base_q = Parcel.query.filter_by(user_id=user_id)
-        total_orders = base_q.count()
+        # ---------------------------------------------------------
+        # 1. CHECK REDIS CACHE
+        # ---------------------------------------------------------
+        cache_key = f"customer:dashboard:{user_id}:{recent_limit}"
+        try:
+            cached_data = redis_service.client.get(cache_key)
+            if cached_data:
+                logger.info(f"⚡ Cache HIT for {cache_key}")
+                return jsonify(json.loads(cached_data)), 200
+        except Exception as e:
+            logger.warning(f"Redis read failed, falling back to DB: {e}")
 
-        active_orders = Parcel.query.filter(
-            Parcel.user_id == user_id,
-            Parcel.status.notin_(['Delivered', 'Cancelled']),
-        ).count()
+        logger.info(f"🐢 Cache MISS for {cache_key} - querying DB")
 
-        completed_orders = Parcel.query.filter_by(
-            user_id=user_id, status='Delivered'
-        ).count()
+        # ---------------------------------------------------------
+        # 2. FETCH STATS (Collapsed into 1 query)
+        # ---------------------------------------------------------
+        stats_row = (
+            db.session.query(
+                func.count(Parcel.id).label("total"),
+                func.sum(case(
+                    (Parcel.status.notin_(['Delivered', 'Cancelled']), 1),
+                    else_=0,
+                )).label("active"),
+                func.sum(case((Parcel.status == 'Delivered', 1), else_=0)).label("completed"),
+                func.sum(case((Parcel.status == 'Pending', 1), else_=0)).label("pending"),
+                func.coalesce(
+                    func.sum(case(
+                        (Parcel.status == 'Delivered', Parcel.price),
+                        else_=0.0,
+                    )),
+                    0.0,
+                ).label("revenue"),
+            )
+            .filter(Parcel.user_id == user_id)
+            .one()
+        )
+        
+        total_orders = stats_row.total or 0
+        active_orders = stats_row.active or 0
+        completed_orders = stats_row.completed or 0
+        pending_orders = stats_row.pending or 0
+        total_revenue = float(stats_row.revenue or 0.0)
 
-        pending_orders = Parcel.query.filter_by(
-            user_id=user_id, status='Pending'
-        ).count()
-
-        # Total spent = sum of completed, non-fragile-adjustment-inclusive prices
-        # for delivered parcels. Uses an aggregate, not Python-side summation.
-        total_revenue = (
-            db.session.query(db.func.coalesce(db.func.sum(Parcel.price), 0.0))
-            .filter(Parcel.user_id == user_id, Parcel.status == 'Delivered')
-            .scalar()
-        ) or 0.0
-
-        # ---- Recent orders — one query, eager-loaded relations ----
+        # ---------------------------------------------------------
+        # 3. FETCH RECENT ORDERS
+        # ---------------------------------------------------------
         recent = (
             Parcel.query
             .filter_by(user_id=user_id)
@@ -202,14 +219,14 @@ def get_customer_dashboard():
             .limit(recent_limit)
             .all()
         )
-
-        # Serialize once, reuse. Avoids double-serializing the same parcel
-        # if it appears in both recent_orders and (previously) all_orders.
         recent_serialized = [p.to_dict() for p in recent]
 
-        user = User.query.get(user_id)
+        user = (recent[0].user if recent and recent[0].user else User.query.get(user_id))
 
-        return jsonify({
+        # ---------------------------------------------------------
+        # 4. BUILD RESPONSE & SAVE TO CACHE
+        # ---------------------------------------------------------
+        response_data = {
             "success": True,
             "user": user.to_dict() if user else None,
             "stats": {
@@ -217,15 +234,22 @@ def get_customer_dashboard():
                 "active_orders": active_orders,
                 "completed_orders": completed_orders,
                 "pending_orders": pending_orders,
-                "total_revenue": round(float(total_revenue), 2),
+                "total_revenue": round(total_revenue, 2),
             },
             "recent_orders": recent_serialized,
-        }), 200
+        }
+
+        try:
+            # Cache the response for 60 seconds
+            redis_service.client.setex(cache_key, 60, json.dumps(response_data))
+        except Exception as e:
+            logger.warning(f"Failed to write to cache: {e}")
+
+        return jsonify(response_data), 200
 
     except Exception as e:
         logger.error(f"Error in get_customer_dashboard: {str(e)}", exc_info=True)
         return jsonify({"success": False, "error": str(e)}), 500
-
 
 # ============================================================
 # ORDER LIST

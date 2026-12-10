@@ -1,37 +1,17 @@
 // frontend/src/components/rider/RiderDashboard.jsx
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import RiderDeliveryMap from './RiderDeliveryMap';
 import { 
-  Truck, 
-  Package, 
-  MapPin, 
-  CheckCircle, 
-  Clock, 
-  User,
-  LogOut,
-  Menu,
-  X,
-  Home,
-  Settings,
-  RefreshCw,
-  Navigation,
-  Phone,
-  Mail,
-  Star,
-  Calendar,
-  TrendingUp,
-  Award,
-  AlertCircle,
-  ChevronDown,
-  ChevronUp
+  Truck, Package, MapPin, CheckCircle, Clock, User, LogOut, Menu, X,
+  Home, Settings, RefreshCw, Navigation, Phone, Mail, Star, Calendar,
+  TrendingUp, Award, AlertCircle, ChevronDown, ChevronUp, Bell
 } from 'lucide-react';
 import { riderService } from '../../services/riderService';
-import { authService } from '../../services/authService';
+import { useSelector, useDispatch } from 'react-redux';
+import { logout as logoutAction } from '../../redux/slices/authSlice';
 import { socketService } from '../../services/socketService';
 import LocationTracker from './LocationTracker';
-// Add to navItems in the sidebar
-import { Bell } from 'lucide-react';
-
 
 const RiderDashboard = () => {
   const [activePage, setActivePage] = useState('dashboard');
@@ -43,13 +23,8 @@ const RiderDashboard = () => {
   const [showActionModal, setShowActionModal] = useState(false);
   const [selectedParcel, setSelectedParcel] = useState(null);
   const [actionType, setActionType] = useState('');
-  const [deliveryLocation, setDeliveryLocation] = useState({ 
-    address: '', 
-    city: '', 
-    county: '' 
-  });
+  const [deliveryLocation, setDeliveryLocation] = useState({ address: '', city: '', county: '' });
   const [updating, setUpdating] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [showProfileForm, setShowProfileForm] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -58,18 +33,16 @@ const RiderDashboard = () => {
     phone_number: '',
     status: 'Available'
   });
+  
+  const [mapRouteData, setMapRouteData] = useState(null);
+
+  const { user } = useSelector((s) => s.auth);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const user = authService.getCurrentUser();
-    setCurrentUser(user);
     fetchDashboard();
-    
-    // Connect socket for real-time updates
     socketService.connect();
-    
-    return () => {
-      // Don't disconnect globally
-    };
   }, []);
 
   const fetchDashboard = async () => {
@@ -145,7 +118,6 @@ const RiderDashboard = () => {
       setUpdating(false);
     }
   };
-const [mapRouteData, setMapRouteData] = useState(null);
 
   const handleProfileUpdate = async () => {
     try {
@@ -168,7 +140,9 @@ const [mapRouteData, setMapRouteData] = useState(null);
   };
 
   const handleLogout = () => {
-    authService.logout();
+    try { socketService.disconnect(); } catch {}
+    dispatch(logoutAction());
+    navigate('/login');
   };
 
   const getStatusBadge = (status) => {
@@ -198,10 +172,7 @@ const [mapRouteData, setMapRouteData] = useState(null);
         <div className="text-center">
           <div className="text-red-600 text-4xl mb-4">⚠️</div>
           <p className="text-red-600">{error}</p>
-          <button 
-            onClick={fetchDashboard}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
+          <button onClick={fetchDashboard} className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
             Retry
           </button>
         </div>
@@ -229,10 +200,10 @@ const [mapRouteData, setMapRouteData] = useState(null);
 
         <div className="flex items-center gap-3 px-4 py-4 border-b border-slate-200">
           <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center text-green-600 font-semibold text-sm flex-shrink-0">
-            {currentUser?.first_name?.[0]}{currentUser?.last_name?.[0] || ''}
+            {user?.first_name?.[0]}{user?.last_name?.[0] || ''}
           </div>
           <div className="hidden xl:block flex-1">
-            <div className="text-sm font-medium text-slate-900">{currentUser?.full_name}</div>
+            <div className="text-sm font-medium text-slate-900">{user?.full_name}</div>
             <div className="text-xs text-slate-500">Rider</div>
           </div>
         </div>
@@ -256,16 +227,15 @@ const [mapRouteData, setMapRouteData] = useState(null);
             <User className="h-5 w-5 flex-shrink-0" />
             <span className="hidden xl:inline text-sm">Profile</span>
           </button>
-          
-            <button
+          <button
             onClick={() => { setActivePage('notifications'); setIsMobileOpen(false); }}
             className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200 ${
-            activePage === 'notifications' ? 'bg-blue-50 text-blue-600 font-medium' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              activePage === 'notifications' ? 'bg-blue-50 text-blue-600 font-medium' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
-            >
+          >
             <Bell className="h-5 w-5 flex-shrink-0" />
             <span className="hidden xl:inline text-sm">Notifications</span>
-            </button>
+          </button>
         </nav>
 
         <div className="border-t border-slate-200 p-4">
@@ -313,7 +283,8 @@ const [mapRouteData, setMapRouteData] = useState(null);
                 >
                   <RefreshCw className={`h-4 w-4 text-slate-600 ${refreshing ? 'animate-spin' : ''}`} />
                 </button>
-                <LocationTracker riderId={currentUser?.id} enabled={true} />
+                {/* CHANGED: currentUser -> user */}
+                <LocationTracker riderId={user?.id} enabled={true} />
               </div>
             </div>
 
@@ -356,7 +327,8 @@ const [mapRouteData, setMapRouteData] = useState(null);
                   <Navigation className="h-5 w-5 text-blue-600" />
                   <span className="font-medium text-slate-900">Live Location</span>
                 </div>
-                <LocationTracker riderId={currentUser?.id} enabled={true} />
+                {/* CHANGED: currentUser -> user */}
+                <LocationTracker riderId={user?.id} enabled={true} />
               </div>
             </div>
 
@@ -509,13 +481,14 @@ const [mapRouteData, setMapRouteData] = useState(null);
               <div className="p-6 border-b border-slate-200 bg-slate-50">
                 <div className="flex items-center gap-4">
                   <div className="h-16 w-16 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-semibold text-2xl">
-                    {currentUser?.first_name?.[0]}{currentUser?.last_name?.[0] || ''}
+                    {/* CHANGED: currentUser -> user */}
+                    {user?.first_name?.[0]}{user?.last_name?.[0] || ''}
                   </div>
                   <div>
                     <h2 className="text-xl font-semibold text-slate-900">
-                      {currentUser?.full_name}
+                      {user?.full_name}
                     </h2>
-                    <p className="text-sm text-slate-500">{currentUser?.email}</p>
+                    <p className="text-sm text-slate-500">{user?.email}</p>
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${statusColor}`}>
                       {rider?.status || 'Offline'}
                     </span>
@@ -598,7 +571,8 @@ const [mapRouteData, setMapRouteData] = useState(null);
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <p className="text-sm text-slate-500">Email</p>
-                        <p className="font-medium">{currentUser?.email}</p>
+                        {/* CHANGED: currentUser -> user */}
+                        <p className="font-medium">{user?.email}</p>
                       </div>
                       <div>
                         <p className="text-sm text-slate-500">Phone</p>

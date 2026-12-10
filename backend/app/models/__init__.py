@@ -26,3 +26,6 @@ from app.models.parcel import Parcel
 from app.models.parcel_status_history import ParcelStatusHistory
 from app.models.notification import Notification
 from app.models.payment import Payment
+from app.models.password_reset import PasswordResetToken
+from app.models.driver import Driver
+from app.models.otp import OTPCode  # noqa: F401
